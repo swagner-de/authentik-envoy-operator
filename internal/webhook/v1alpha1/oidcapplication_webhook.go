@@ -66,6 +66,17 @@ func (v *OIDCApplicationCustomValidator) ValidateDelete(_ context.Context, _ *v1
 	return nil, nil
 }
 
+// arrayValuedClaims are claims Authentik emits as JSON arrays. Envoy Gateway
+// copies only string, int, double and bool claims into headers and silently
+// drops anything else, so reject these at admission instead.
+var arrayValuedClaims = []string{"groups"}
+
+// protectedHeaders must not be derived from a claim: they carry the request's
+// own authentication state or are trusted by the mesh itself.
+var protectedHeaders = []string{"host", "authorization", "cookie"}
+
+const envoyHeaderPrefix = "x-envoy-"
+
 func validateOIDCApplication(app *v1alpha1.OIDCApplication) (admission.Warnings, error) {
 	var allErrs field.ErrorList
 	specPath := field.NewPath("spec")
@@ -153,6 +164,41 @@ func validateOIDCApplication(app *v1alpha1.OIDCApplication) (admission.Warnings,
 				fmt.Sprintf("%s/%s", group, kind),
 				"only gateway.networking.k8s.io/HTTPRoute target references are supported",
 			))
+		}
+	}
+
+	// HTTP header names are case-insensitive, so compare them lowercased.
+	cthPath := specPath.Child("claimToHeaders")
+	seenHeaders := make(map[string]int, len(app.Spec.ClaimToHeaders))
+	for i, m := range app.Spec.ClaimToHeaders {
+		itemPath := cthPath.Index(i)
+
+		if slices.Contains(arrayValuedClaims, strings.ToLower(m.Claim)) {
+			allErrs = append(allErrs, field.Invalid(itemPath.Child("claim"), m.Claim,
+				fmt.Sprintf("claim %q is array-valued and cannot be copied into a header by Envoy Gateway; "+
+					"gate access on groups with spec.groups instead", m.Claim)))
+		}
+
+		header := strings.ToLower(m.Header)
+
+		if first, dup := seenHeaders[header]; dup {
+			allErrs = append(allErrs, field.Invalid(itemPath.Child("header"), m.Header,
+				fmt.Sprintf("duplicate target header; it is already mapped by claimToHeaders[%d]", first)))
+		} else {
+			seenHeaders[header] = i
+		}
+
+		switch {
+		case slices.Contains(protectedHeaders, header):
+			allErrs = append(allErrs, field.Invalid(itemPath.Child("header"), m.Header,
+				fmt.Sprintf("header %q must not be set from a claim", m.Header)))
+		case strings.HasPrefix(header, envoyHeaderPrefix):
+			allErrs = append(allErrs, field.Invalid(itemPath.Child("header"), m.Header,
+				fmt.Sprintf("headers with the %q prefix are reserved by Envoy", envoyHeaderPrefix)))
+		default:
+			for _, detail := range validation.IsHTTPHeaderName(m.Header) {
+				allErrs = append(allErrs, field.Invalid(itemPath.Child("header"), m.Header, detail))
+			}
 		}
 	}
 

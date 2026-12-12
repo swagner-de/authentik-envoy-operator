@@ -147,6 +147,16 @@ func BuildSecurityPolicy(app *v1alpha1.OIDCApplication, target v1alpha1.TargetRe
 		}
 	}
 
+	// Envoy Gateway can copy validated JWT claims into upstream request headers.
+	// Only set it when requested, so the default policy stays unchanged.
+	if len(app.Spec.ClaimToHeaders) > 0 {
+		cth := make([]egv1alpha1.ClaimToHeader, 0, len(app.Spec.ClaimToHeaders))
+		for _, m := range app.Spec.ClaimToHeaders {
+			cth = append(cth, egv1alpha1.ClaimToHeader{Header: m.Header, Claim: m.Claim})
+		}
+		sp.Spec.JWT.Providers[0].ClaimToHeaders = cth
+	}
+
 	return sp
 }
 

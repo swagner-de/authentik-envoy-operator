@@ -56,6 +56,8 @@ application Secret, and optionally fronts HTTPRoutes with an Envoy Gateway
 | `spec.cookieConfig.namePrefix` | string | No | Cookie name prefix (default: `metadata.name`) |
 | `spec.cookieConfig.domain` | string | No | Cookie domain |
 | `spec.cookieConfig.sameSite` | string | No | `Lax` (default), `Strict`, or `None` |
+| `spec.claimToHeaders[].claim` | string | Yes | JWT claim copied into a request header. Nested claims use dot notation (`claim.nested.key`). Array claims are not supported. |
+| `spec.claimToHeaders[].header` | string | Yes | Request header the claim value is written into. `Host`, `Authorization`, `Cookie` and `x-envoy-*` are rejected. |
 | `spec.appMeta.launchURL` | string | No | Authentik launcher URL (`meta_launch_url`) |
 | `spec.appMeta.description` | string | No | Authentik launcher description |
 | `spec.appMeta.publisher` | string | No | Authentik launcher publisher |
@@ -67,6 +69,18 @@ application Secret, and optionally fronts HTTPRoutes with an Envoy Gateway
 | `spec.targetRefs[].name` | string | Yes | Route name in the same namespace |
 | `spec.secretName` | string | No | Application Secret name. Used only with a nonempty `secretTemplate`; then defaults to `<name>-oidc`. It does not affect the Envoy Secret. |
 | `spec.secretTemplate` | map[string]string | No | Application Secret data keys and Go templates. A nonempty map enables the application Secret, whose data is exactly these rendered entries. |
+
+#### Claim-to-header limitations
+
+Envoy Gateway copies only string, int, double and bool claims into headers;
+array claims are silently dropped. `groups` is therefore rejected at admission -
+use `spec.groups` to gate access on group membership instead, which the
+generated `SecurityPolicy` already enforces.
+
+A mapped claim only produces a header if the token actually carries it.
+`preferred_username` and `name` arrive with the default `profile` scope, but
+`email` requires `email` in `spec.scopes` **and** a matching Authentik property
+mapping; without both, the header arrives empty.
 
 ### Status
 

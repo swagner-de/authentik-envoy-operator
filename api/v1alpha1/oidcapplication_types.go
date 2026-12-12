@@ -46,6 +46,24 @@ type CookieConfig struct {
 	SameSite string `json:"sameSite,omitempty"`
 }
 
+// ClaimToHeader maps a validated JWT claim into an HTTP request header that is
+// forwarded upstream. Array-valued claims (e.g. "groups") are not supported by
+// Envoy Gateway and are rejected by the admission webhook.
+type ClaimToHeader struct {
+	// Header is the HTTP request header the claim value is written into.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	Header string `json:"header"`
+
+	// Claim is the JWT claim to copy. Nested claims use dot notation,
+	// e.g. "claim.nested.key".
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	Claim string `json:"claim"`
+}
+
 // AppMeta holds Authentik application launcher metadata (passthrough).
 type AppMeta struct {
 	LaunchURL    string `json:"launchURL,omitempty"`
@@ -94,6 +112,13 @@ type OIDCApplicationSpec struct {
 
 	CookieConfig *CookieConfig `json:"cookieConfig,omitempty"`
 	AppMeta      *AppMeta      `json:"appMeta,omitempty"`
+
+	// ClaimToHeaders copies validated JWT claims into upstream request headers.
+	// Use for apps that authenticate via trusted proxy headers instead of their
+	// own OIDC client. Array claims such as "groups" are not supported.
+	// +optional
+	// +kubebuilder:validation:MaxItems=16
+	ClaimToHeaders []ClaimToHeader `json:"claimToHeaders,omitempty"`
 
 	// TargetRefs are Gateway API routes to protect. Empty ⇒ standalone (no SecurityPolicy).
 	TargetRefs []TargetRef `json:"targetRefs,omitempty"`
