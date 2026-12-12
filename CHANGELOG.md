@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/swagner-de/authentik-envoy-operator/compare/v0.2.13...v0.3.0) (2026-12-12)
+
+
+### Features
+
+* **api:** add claimToHeaders passthrough to OIDCApplication ([#47](https://github.com/swagner-de/authentik-envoy-operator/issues/47)) ([0febd20](https://github.com/swagner-de/authentik-envoy-operator/commit/0febd201cdeba48262e1de020e66e7efd32499d5))
+
 ## [0.2.13](https://github.com/swagner-de/authentik-envoy-operator/compare/v0.2.12...v0.2.13) (2026-11-24)
 
 
