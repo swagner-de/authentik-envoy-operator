@@ -47,33 +47,27 @@ func BuildSecurityPolicy(app *v1alpha1.OIDCApplication, target v1alpha1.TargetRe
 	allowRuleName := "allow-groups"
 
 	sp := &egv1alpha1.SecurityPolicy{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "gateway.envoyproxy.io/v1alpha1",
-			Kind:       "SecurityPolicy",
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      fmt.Sprintf("%s-%s", app.Name, target.Name),
-			Namespace: app.Namespace,
-			OwnerReferences: []metav1.OwnerReference{
-				{
-					APIVersion:         v1alpha1.GroupVersion.String(),
-					Kind:               "OIDCApplication",
-					Name:               app.Name,
-					UID:                app.UID,
-					Controller:         boolPtr(true),
-					BlockOwnerDeletion: boolPtr(true),
-				},
+		APIVersion: "gateway.envoyproxy.io/v1alpha1",
+		Kind:       "SecurityPolicy",
+		Name:       fmt.Sprintf("%s-%s", app.Name, target.Name),
+		Namespace:  app.Namespace,
+		OwnerReferences: []metav1.OwnerReference{
+			{
+				APIVersion:         v1alpha1.GroupVersion.String(),
+				Kind:               "OIDCApplication",
+				Name:               app.Name,
+				UID:                app.UID,
+				Controller:         boolPtr(true),
+				BlockOwnerDeletion: boolPtr(true),
 			},
 		},
 		Spec: egv1alpha1.SecurityPolicySpec{
 			PolicyTargetReferences: egv1alpha1.PolicyTargetReferences{
 				TargetRefs: []gwapiv1.LocalPolicyTargetReferenceWithSectionName{
 					{
-						LocalPolicyTargetReference: gwapiv1.LocalPolicyTargetReference{
-							Group: group,
-							Kind:  kind,
-							Name:  gwapiv1.ObjectName(target.Name),
-						},
+						Group: group,
+						Kind:  kind,
+						Name:  gwapiv1.ObjectName(target.Name),
 					},
 				},
 			},
@@ -145,6 +139,16 @@ func BuildSecurityPolicy(app *v1alpha1.OIDCApplication, target v1alpha1.TargetRe
 			domain := cc.Domain
 			sp.Spec.OIDC.CookieDomain = &domain
 		}
+	}
+
+	// Envoy Gateway can copy validated JWT claims into upstream request headers.
+	// Only set it when requested, so the default policy stays unchanged.
+	if len(app.Spec.ClaimToHeaders) > 0 {
+		cth := make([]egv1alpha1.ClaimToHeader, 0, len(app.Spec.ClaimToHeaders))
+		for _, m := range app.Spec.ClaimToHeaders {
+			cth = append(cth, egv1alpha1.ClaimToHeader{Header: m.Header, Claim: m.Claim})
+		}
+		sp.Spec.JWT.Providers[0].ClaimToHeaders = cth
 	}
 
 	return sp

@@ -120,6 +120,101 @@ func TestBuildSecurityPolicyCookiePrefix(t *testing.T) {
 	}
 }
 
+// TestBuildSecurityPolicyNoClaimToHeaders guards the non-breaking claim: an app
+// without the field must produce the same provider as before the feature.
+func TestBuildSecurityPolicyNoClaimToHeaders(t *testing.T) {
+	app := &v1alpha1.OIDCApplication{
+		ObjectMeta: metav1.ObjectMeta{Name: "grafana", Namespace: "monitoring"},
+		Spec: v1alpha1.OIDCApplicationSpec{
+			Groups: []v1alpha1.GroupRef{{Name: "admins"}},
+		},
+	}
+
+	sp := controller.BuildSecurityPolicy(app, v1alpha1.TargetRef{Name: "route"}, controller.SecurityPolicyParams{
+		AuthentikHost:   "https://auth.example.com",
+		ApplicationSlug: "monitoring-grafana",
+		ClientID:        "monitoring-grafana",
+		SecretName:      "grafana-oidc",
+	})
+
+	if got := sp.Spec.JWT.Providers[0].ClaimToHeaders; got != nil {
+		t.Errorf("expected no claimToHeaders when unset, got %+v", got)
+	}
+}
+
+func TestBuildSecurityPolicyClaimToHeaders(t *testing.T) {
+	app := &v1alpha1.OIDCApplication{
+		ObjectMeta: metav1.ObjectMeta{Name: "akvorado", Namespace: "net"},
+		Spec: v1alpha1.OIDCApplicationSpec{
+			Groups: []v1alpha1.GroupRef{{Name: "admins"}, {Name: "devs"}},
+			ClaimToHeaders: []v1alpha1.ClaimToHeader{
+				{Claim: "preferred_username", Header: "Remote-User"},
+				{Claim: "name", Header: "Remote-Name"},
+				{Claim: "email", Header: "Remote-Email"},
+			},
+		},
+	}
+
+	sp := controller.BuildSecurityPolicy(app, v1alpha1.TargetRef{Name: "route"}, controller.SecurityPolicyParams{
+		AuthentikHost:   "https://auth.example.com",
+		ApplicationSlug: "net-akvorado",
+		ClientID:        "net-akvorado",
+		SecretName:      "akvorado-oidc",
+	})
+
+	cth := sp.Spec.JWT.Providers[0].ClaimToHeaders
+	if len(cth) != 3 {
+		t.Fatalf("expected 3 claimToHeaders, got %d", len(cth))
+	}
+	// Order is significant: it must survive the copy unchanged.
+	wantClaims := []string{"preferred_username", "name", "email"}
+	wantHeaders := []string{"Remote-User", "Remote-Name", "Remote-Email"}
+	for i := range cth {
+		if cth[i].Claim != wantClaims[i] || cth[i].Header != wantHeaders[i] {
+			t.Errorf("claimToHeaders[%d] = %+v, want {%s %s}", i, cth[i], wantHeaders[i], wantClaims[i])
+		}
+	}
+
+	// The group authorization rule must be untouched by the mapping.
+	if sp.Spec.Authorization == nil || len(sp.Spec.Authorization.Rules) != 1 {
+		t.Fatalf("expected the single group authorization rule to remain")
+	}
+	claims := sp.Spec.Authorization.Rules[0].Principal.JWT.Claims
+	if len(claims) != 1 || claims[0].Name != "groups" || len(claims[0].Values) != 2 {
+		t.Errorf("group authorization rule changed: %+v", claims)
+	}
+}
+
+// TestBuildSecurityPolicyClaimToHeadersPerTargetRef ensures every generated
+// policy carries the mappings, since one policy is built per targetRef.
+func TestBuildSecurityPolicyClaimToHeadersPerTargetRef(t *testing.T) {
+	app := &v1alpha1.OIDCApplication{
+		ObjectMeta: metav1.ObjectMeta{Name: "akvorado", Namespace: "net"},
+		Spec: v1alpha1.OIDCApplicationSpec{
+			Groups:         []v1alpha1.GroupRef{{Name: "admins"}},
+			ClaimToHeaders: []v1alpha1.ClaimToHeader{{Claim: "preferred_username", Header: "Remote-User"}},
+			TargetRefs:     []v1alpha1.TargetRef{{Name: "route-a"}, {Name: "route-b"}},
+		},
+	}
+	params := controller.SecurityPolicyParams{
+		AuthentikHost:   "https://auth.example.com",
+		ApplicationSlug: "net-akvorado",
+		ClientID:        "net-akvorado",
+		SecretName:      "akvorado-oidc",
+	}
+
+	for _, tr := range app.Spec.TargetRefs {
+		sp := controller.BuildSecurityPolicy(app, tr, params)
+		cth := sp.Spec.JWT.Providers[0].ClaimToHeaders
+		if len(cth) != 1 || cth[0].Header != "Remote-User" || cth[0].Claim != "preferred_username" {
+			t.Errorf("targetRef %s: expected the mapping on its own policy, got %+v", tr.Name, cth)
+		}
+		if sp.Name != "akvorado-"+tr.Name {
+			t.Errorf("unexpected policy name %s for targetRef %s", sp.Name, tr.Name)
+		}
+	}
+}
+
 func TestBuildSecurityPolicyCookieConfigWired(t *testing.T) {
 	forward := false
 	app := &v1alpha1.OIDCApplication{

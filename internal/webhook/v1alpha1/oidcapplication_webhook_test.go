@@ -235,6 +235,99 @@ func TestValidateEnvoySecretName(t *testing.T) {
 	})
 }
 
+func TestValidateClaimToHeaders(t *testing.T) {
+	v := &webhookv1alpha1.OIDCApplicationCustomValidator{}
+
+	t.Run("accepts standard mappings", func(t *testing.T) {
+		obj := base()
+		obj.Spec.Scopes = []string{"openid", "profile", "email"}
+		obj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{
+			{Claim: "preferred_username", Header: "Remote-User"},
+			{Claim: "name", Header: "Remote-Name"},
+			{Claim: "email", Header: "Remote-Email"},
+		}
+		warnings, err := v.ValidateCreate(context.Background(), obj)
+		if err != nil {
+			t.Fatalf("expected valid mappings to be admitted, got %v", err)
+		}
+		if len(warnings) != 0 {
+			t.Errorf("expected no warnings, got %v", warnings)
+		}
+	})
+
+	t.Run("rejects array-valued groups claim", func(t *testing.T) {
+		obj := base()
+		obj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{{Claim: "groups", Header: "Remote-Groups"}}
+		_, err := v.ValidateCreate(context.Background(), obj)
+		if err == nil {
+			t.Fatal("expected the groups claim to be rejected")
+		}
+		assertInvalidCause(t, err, "spec.claimToHeaders[0].claim")
+		if !strings.Contains(err.Error(), "spec.groups") {
+			t.Errorf("error %q does not point at spec.groups for group gating", err)
+		}
+	})
+
+	t.Run("rejects duplicate target header", func(t *testing.T) {
+		obj := base()
+		obj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{
+			{Claim: "preferred_username", Header: "Remote-User"},
+			{Claim: "sub", Header: "Remote-User"},
+		}
+		_, err := v.ValidateCreate(context.Background(), obj)
+		if err == nil {
+			t.Fatal("expected a duplicate target header to be rejected")
+		}
+		assertInvalidCause(t, err, "spec.claimToHeaders[1].header")
+	})
+
+	t.Run("treats duplicate target header case-insensitively", func(t *testing.T) {
+		obj := base()
+		obj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{
+			{Claim: "preferred_username", Header: "Remote-User"},
+			{Claim: "sub", Header: "remote-user"},
+		}
+		_, err := v.ValidateCreate(context.Background(), obj)
+		if err == nil {
+			t.Fatal("expected a case-differing duplicate header to be rejected")
+		}
+		assertInvalidCause(t, err, "spec.claimToHeaders[1].header")
+	})
+
+	t.Run("rejects protected headers", func(t *testing.T) {
+		for _, header := range []string{"Host", "host", "Authorization", "Cookie", "x-envoy-foo", "X-Envoy-Foo"} {
+			obj := base()
+			obj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{{Claim: "sub", Header: header}}
+			_, err := v.ValidateCreate(context.Background(), obj)
+			if err == nil {
+				t.Fatalf("expected header %q to be rejected", header)
+			}
+			assertInvalidCause(t, err, "spec.claimToHeaders[0].header")
+		}
+	})
+
+	t.Run("rejects malformed header name", func(t *testing.T) {
+		obj := base()
+		obj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{{Claim: "sub", Header: "Remote User"}}
+		_, err := v.ValidateCreate(context.Background(), obj)
+		if err == nil {
+			t.Fatal("expected a header name with a space to be rejected")
+		}
+		assertInvalidCause(t, err, "spec.claimToHeaders[0].header")
+	})
+
+	t.Run("validates on update", func(t *testing.T) {
+		oldObj := base()
+		newObj := base()
+		newObj.Spec.ClaimToHeaders = []apiv1alpha1.ClaimToHeader{{Claim: "groups", Header: "Remote-Groups"}}
+		_, err := v.ValidateUpdate(context.Background(), oldObj, newObj)
+		if err == nil {
+			t.Fatal("expected the groups claim to be rejected on update")
+		}
+		assertInvalidCause(t, err, "spec.claimToHeaders[0].claim")
+	})
+}
+
 func dnsName(length int) string {
 	const label = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	var parts []string

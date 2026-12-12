@@ -156,6 +156,45 @@ spec:
     sameSite: Lax
 ```
 
+## Header-Based Auth Proxy Apps
+
+Apps without their own OIDC client often read identity from headers injected by
+a trusted reverse proxy (akvorado, VictoriaLogs, anything usually fronted by
+oauth2-proxy). `claimToHeaders` copies validated JWT claims into the upstream
+request so those apps see the real user instead of an anonymous default.
+
+```yaml
+spec:
+  # ...
+  scopes: [openid, profile, email]
+  propertyMappings:
+    - "authentik default OAuth Mapping: OpenID 'email'"
+  claimToHeaders:
+    - claim: preferred_username
+      header: Remote-User
+    - claim: name
+      header: Remote-Name
+    - claim: email
+      header: Remote-Email
+  targetRefs:
+    - name: my-app-route
+```
+
+!!! warning
+    `email` is **not** in the default scopes (`openid`, `profile`). Mapping it
+    without adding `email` to `spec.scopes` and a matching Authentik property
+    mapping yields an empty header, with no error anywhere - the app simply sees
+    no address.
+
+`Remote-Groups` cannot be populated this way: `groups` is array-valued and Envoy
+Gateway supports only string, int, double and bool claims, so the webhook
+rejects it. Group membership is already enforced by the generated
+`SecurityPolicy` from `spec.groups`, so the app does not need the list to make an
+access decision.
+
+Once the headers arrive, the app can stop trusting unauthenticated requests -
+for akvorado, by setting `console.auth.default-user.login` to an empty string.
+
 ## Forwarding the Access Token to the Backend
 
 ```yaml

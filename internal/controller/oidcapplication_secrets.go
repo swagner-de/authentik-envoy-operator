@@ -193,7 +193,7 @@ func (r *OIDCApplicationReconciler) validateSecretOwnership(app *v1alpha1.OIDCAp
 }
 
 func (r *OIDCApplicationReconciler) writeSecret(ctx context.Context, app *v1alpha1.OIDCApplication, name, role string, data map[string][]byte) error {
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: app.Namespace}}
+	secret := &corev1.Secret{Name: name, Namespace: app.Namespace}
 	if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, secret, func() error {
 		secret.Data = data
 		if secret.Labels == nil {
