@@ -161,7 +161,7 @@ func (r *AuthentikProviderReconciler) mapSecretToProviders(ctx context.Context, 
 		ref := providers.Items[i].Spec.APITokenSecretRef
 		if ref.Name == secret.Name && ref.Namespace == secret.Namespace {
 			requests = append(requests, reconcile.Request{
-				NamespacedName: types.NamespacedName{Name: providers.Items[i].Name},
+				Name: providers.Items[i].Name,
 			})
 		}
 	}

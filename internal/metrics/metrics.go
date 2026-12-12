@@ -5,6 +5,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
 )
 
+// Shared metric label names.
+const (
+	labelName      = "name"
+	labelNamespace = "namespace"
+)
+
 var (
 	ReconcileDuration = prometheus.NewHistogramVec(
 		prometheus.HistogramOpts{
@@ -12,7 +18,7 @@ var (
 			Help:    "Time spent reconciling OIDCApplication resources",
 			Buckets: prometheus.DefBuckets,
 		},
-		[]string{"name", "namespace"},
+		[]string{labelName, labelNamespace},
 	)
 
 	ReconcileErrors = prometheus.NewCounterVec(
@@ -20,7 +26,7 @@ var (
 			Name: "oidcapplication_reconcile_errors_total",
 			Help: "Total reconciliation errors by error type",
 		},
-		[]string{"name", "namespace", "error_type"},
+		[]string{labelName, labelNamespace, "error_type"},
 	)
 
 	PolicyStatus = prometheus.NewGaugeVec(
@@ -28,7 +34,7 @@ var (
 			Name: "oidcapplication_status",
 			Help: "Current status of OIDCApplication resources (1=Ready, 0=NotReady)",
 		},
-		[]string{"name", "namespace"},
+		[]string{labelName, labelNamespace},
 	)
 
 	AuthentikAPIRequests = prometheus.NewCounterVec(
@@ -53,7 +59,7 @@ var (
 			Name: "authentikprovider_connected",
 			Help: "Connection status of AuthentikProvider resources (1=connected, 0=disconnected)",
 		},
-		[]string{"name"},
+		[]string{labelName},
 	)
 )
 

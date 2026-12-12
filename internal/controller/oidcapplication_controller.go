@@ -362,7 +362,7 @@ func (r *OIDCApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	for _, ref := range app.Status.SecurityPolicies {
 		if !desiredNames[ref.Name] {
 			stale := &egv1alpha1.SecurityPolicy{
-				ObjectMeta: metav1.ObjectMeta{Name: ref.Name, Namespace: app.Namespace},
+				Name: ref.Name, Namespace: app.Namespace,
 			}
 			if derr := r.Delete(ctx, stale); client.IgnoreNotFound(derr) != nil {
 				log.Error(derr, "failed to delete orphaned SecurityPolicy", "name", ref.Name)
@@ -380,7 +380,7 @@ func (r *OIDCApplicationReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 		for _, tr := range app.Spec.TargetRefs {
 			desired := BuildSecurityPolicy(&app, tr, params)
 			existing := &egv1alpha1.SecurityPolicy{
-				ObjectMeta: metav1.ObjectMeta{Name: desired.Name, Namespace: desired.Namespace},
+				Name: desired.Name, Namespace: desired.Namespace,
 			}
 			_, cerr := controllerutil.CreateOrUpdate(ctx, r.Client, existing, func() error {
 				existing.Spec = desired.Spec
@@ -534,7 +534,7 @@ func (r *OIDCApplicationReconciler) mapProviderToApplications(ctx context.Contex
 	for _, a := range apps.Items {
 		if a.Spec.ProviderRef.Name == obj.GetName() {
 			requests = append(requests, reconcile.Request{
-				NamespacedName: types.NamespacedName{Name: a.Name, Namespace: a.Namespace},
+				Name: a.Name, Namespace: a.Namespace,
 			})
 		}
 	}
@@ -551,7 +551,7 @@ func (r *OIDCApplicationReconciler) mapHTTPRouteToApplications(ctx context.Conte
 		for _, ref := range a.Spec.TargetRefs {
 			if ref.Name == obj.GetName() {
 				requests = append(requests, reconcile.Request{
-					NamespacedName: types.NamespacedName{Name: a.Name, Namespace: a.Namespace},
+					Name: a.Name, Namespace: a.Namespace,
 				})
 				break
 			}
