@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/swagner-de/authentik-envoy-operator/compare/v0.3.0...v0.3.1) (2026-12-23)
+
+
+### Dependencies
+
+* **deps:** update codecov/codecov-action action to v7.2.0 ([#50](https://github.com/swagner-de/authentik-envoy-operator/issues/50)) ([4185084](https://github.com/swagner-de/authentik-envoy-operator/commit/418508426453e7ba6e4af2804b73abf7ee846c58))
+
 ## [0.3.0](https://github.com/swagner-de/authentik-envoy-operator/compare/v0.2.13...v0.3.0) (2026-12-12)
 
 
